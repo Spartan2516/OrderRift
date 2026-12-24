@@ -1,4 +1,7 @@
-"""Drives the built visualizer in a real browser against the real server.
+"""Drives the built visualizer in a real browser.
+
+Every test runs against `orderrift ui` ("local") and against the static site that runs the engine
+in the browser ("hosted"). A variant that has not been built is skipped.
 
 Requires `pip install -e .[e2e]`, a built visualizer and a browser. Set ORDERRIFT_E2E_CHANNEL
 to use an installed browser such as "chrome" or "msedge" instead of Playwright's Chromium.
@@ -10,28 +13,50 @@ import json
 import os
 import threading
 from collections.abc import Iterator
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from orderrift import builtin_registry, load_workflow
-from orderrift.examples import example_source
+from orderrift.api import Api
+from orderrift.examples import example_names, example_source
 from orderrift.server import assets_available, create_server
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 
-pytestmark = [
-    pytest.mark.e2e,
-    pytest.mark.skipif(not assets_available(), reason="the visualizer has not been built"),
-]
+pytestmark = pytest.mark.e2e
+
+HOSTED_SITE = Path(__file__).parents[2] / "visualizer" / "dist"
+# The hosted site starts Python before it can show anything.
+START_TIMEOUT = 60_000
 
 
-@pytest.fixture(scope="module")
-def url() -> Iterator[str]:
-    server = create_server(builtin_registry())
+class PagesHandler(SimpleHTTPRequestHandler):
+    """Serves the site below /OrderRift/, as GitHub Pages does."""
+
+    def translate_path(self, path: str) -> str:
+        return super().translate_path(path.removeprefix("/OrderRift"))
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+@pytest.fixture(scope="module", params=["local", "hosted"])
+def url(request: pytest.FixtureRequest) -> Iterator[str]:
+    if request.param == "local":
+        if not assets_available():
+            pytest.skip("the visualizer has not been built")
+        server, path = create_server(builtin_registry()), "/"
+    else:
+        if not HOSTED_SITE.is_dir():
+            pytest.skip("the hosted site has not been built")
+        handler = partial(PagesHandler, directory=str(HOSTED_SITE))
+        server, path = ThreadingHTTPServer(("127.0.0.1", 0), handler), "/OrderRift/"
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_port}/"
+    yield f"http://127.0.0.1:{server.server_port}{path}"
     server.shutdown()
     server.server_close()
 
@@ -50,11 +75,15 @@ def page(browser, url: str) -> Iterator[object]:
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    requested: list[str] = []
+    page.on("request", lambda r: requested.append(r.url))
     page.goto(url)
-    expect(page.get_by_test_id("summary")).to_contain_text("Order dependent")
+    summary = page.get_by_test_id("summary")
+    expect(summary).to_contain_text("Order dependent", timeout=START_TIMEOUT)
     yield page
     page.close()
     assert [e for e in errors if "400" not in e] == []
+    assert [r for r in requested if not r.startswith((url, "blob:"))] == []
 
 
 def choose(page, name: str) -> None:
@@ -159,3 +188,31 @@ def test_layout_does_not_overflow_on_a_narrow_screen(page) -> None:
     page.set_viewport_size({"width": 390, "height": 844})
     width = page.evaluate("document.documentElement.scrollWidth")
     assert width <= 390
+
+
+def test_the_engine_in_the_browser_gives_the_same_answers(page, url: str) -> None:
+    """The hosted site has its own Python and Pydantic. Its reports must still be identical."""
+    if not url.endswith("/OrderRift/"):
+        pytest.skip("only the hosted site runs the engine in the browser")
+    script = next((HOSTED_SITE / "assets").glob("worker-*.js")).name
+    requests = [("info", None)]
+    for name in example_names():
+        workflow = json.loads(example_source(name))
+        requests.append(("analyze", {"workflow": workflow, "max_schedules": 500, "seed": 7}))
+    answers = page.evaluate(
+        """async ([script, requests]) => {
+          const worker = new Worker(script, { type: "module" });
+          const answers = [];
+          for (const [name, body] of requests) {
+            worker.postMessage({ id: 0, name, body: JSON.stringify(body) });
+            answers.push(await new Promise((done) => (worker.onmessage = (e) => done(e.data))));
+          }
+          worker.terminate();
+          return answers;
+        }""",
+        [f"{url}assets/{script}", requests],
+    )
+    api = Api(builtin_registry())
+    for (name, body), answer in zip(requests, answers, strict=True):
+        expected = api.info() if name == "info" else api.post(name, json.dumps(body))
+        assert json.loads(answer["answer"]) == {"value": expected}

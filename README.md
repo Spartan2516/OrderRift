@@ -13,6 +13,8 @@ disagree. It then looks for the missing dependency and checks the fix by explori
 
 It runs locally and deterministically. It needs no AI model, API key, account or GPU.
 
+**[Try it in your browser](https://spartan2516.github.io/OrderRift/)**, with nothing to install.
+
 ![The visualizer steps through two schedules of an invoice workflow, highlights that the emailed amount differs, then applies a verified dependency](https://raw.githubusercontent.com/Spartan2516/OrderRift/main/docs/images/demo.gif)
 
 ## Quick start
@@ -53,6 +55,10 @@ simulated email shows that the customer was billed the old amount, which is why 
 compares effects and return values as well as state.
 
 ### Visualizer
+
+The [hosted visualizer](https://spartan2516.github.io/OrderRift/) runs the same Python engine inside
+your browser. Workflows you open there are not uploaded. The first visit downloads about 15 MB, and
+large explorations are slower than on your own machine. To use custom tools, run it locally.
 
 The [release wheel](https://github.com/Spartan2516/OrderRift/releases/latest) includes the
 compiled interface, so it does not need Node.js:

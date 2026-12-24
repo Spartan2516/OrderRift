@@ -1,16 +1,17 @@
+import { ApiError } from "./errors";
 import type { Comparison, Info, Report, Workflow } from "./types";
 
-export class ApiError extends Error {
-  constructor(readonly problems: string[]) {
-    super(problems.join("; "));
-  }
-}
+export { ApiError };
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+/** True in the static site, where the Python engine runs in the browser instead of a server. */
+export const HOSTED = import.meta.env.MODE === "hosted";
+
+async function call<T>(name: string, body?: unknown): Promise<T> {
+  if (HOSTED) return (await import("./hosted/client")).call<T>(name, body);
   let response: Response;
   try {
     response = await fetch(
-      path,
+      `/api/${name}`,
       body === undefined
         ? undefined
         : {
@@ -30,10 +31,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export const fetchInfo = () => call<Info>("/api/info");
+export const fetchInfo = () => call<Info>("info");
 
 export const analyze = (workflow: Workflow, maxSchedules: number, seed: number) =>
-  call<Report>("/api/analyze", { workflow, max_schedules: maxSchedules, seed });
+  call<Report>("analyze", { workflow, max_schedules: maxSchedules, seed });
 
 export const compare = (workflow: Workflow, a: string[], b: string[]) =>
-  call<Comparison>("/api/compare", { workflow, a, b });
+  call<Comparison>("compare", { workflow, a, b });

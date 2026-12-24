@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { analyze, ApiError, compare, fetchInfo } from "./api";
+import { analyze, ApiError, compare, fetchInfo, HOSTED } from "./api";
 import { Assertions, BeforeAfter, Suggestions, Summary } from "./components/Findings";
 import { GraphView } from "./components/GraphView";
 import { ScheduleCompare, type ScheduleOption } from "./components/ScheduleCompare";
@@ -196,7 +196,7 @@ export function App() {
     <>
       <header className="topbar">
         <h1>
-          <img src="/favicon.svg" alt="" width="24" height="24" />
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="24" height="24" />
           OrderRift
         </h1>
         <label>
@@ -284,7 +284,13 @@ export function App() {
             </ul>
           </div>
         )}
-        {!session && problems.length === 0 && <p className="muted">Loading…</p>}
+        {!session && problems.length === 0 && (
+          <p className="muted">
+            {HOSTED
+              ? "Starting Python in your browser. The first visit downloads about 15 MB."
+              : "Loading…"}
+          </p>
+        )}
         {session && workflow && (
           <>
             <section className="intro">
@@ -348,6 +354,13 @@ export function App() {
               OrderRift explores orderings of modeled, atomic, simulated operations. It does not
               prove that real tools are safe, and it does not model threads inside a tool.
               {info && ` Version ${info.version}.`}
+              {HOSTED && (
+                <>
+                  {" "}
+                  This page runs the Python engine in your browser, so workflows you open are not
+                  uploaded. <a href="https://github.com/Spartan2516/OrderRift">Source on GitHub</a>
+                </>
+              )}
             </footer>
           </>
         )}

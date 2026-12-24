@@ -7,28 +7,17 @@ in the same Python engine as the CLI, so the interface cannot disagree with it.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-
-from ._version import __version__
-from .compare import differences, first_divergence
-from .engine import Simulator
-from .errors import OrderRiftError, WorkflowError
-from .examples import example_names, example_source
-from .explore import ExploreOptions
-from .models import parse_workflow
-from .report import analyze, trace_of
+from .api import Api, RequestError
 from .tools import ToolRegistry
 
 HOST = "127.0.0.1"
 MAX_BODY_BYTES = 1_000_000
-MAX_UI_SCHEDULES = 50_000
 
 _CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -36,22 +25,6 @@ _CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
 }
-
-
-class _Request(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    workflow: dict[str, Any]
-
-
-class AnalyzeRequest(_Request):
-    max_schedules: int = Field(default=10_000, ge=1, le=MAX_UI_SCHEDULES)
-    seed: int = 0
-
-
-class CompareRequest(_Request):
-    a: list[str]
-    b: list[str]
 
 
 def _load_assets() -> dict[str, bytes]:
@@ -76,47 +49,9 @@ def assets_available() -> bool:
     return (files("orderrift") / "web" / "index.html").is_file()
 
 
-class Api:
-    """Request handling without the HTTP layer."""
-
-    def __init__(self, registry: ToolRegistry) -> None:
-        self.registry = registry
-
-    def info(self) -> Any:
-        return {
-            "version": __version__,
-            "tools": [{"name": t.name, "description": t.description} for t in self.registry],
-            "examples": [json.loads(example_source(n)) | {"id": n} for n in example_names()],
-        }
-
-    def analyze(self, body: Any) -> Any:
-        request = AnalyzeRequest.model_validate(body)
-        workflow = parse_workflow(request.workflow)
-        options = ExploreOptions(max_schedules=request.max_schedules, seed=request.seed)
-        return analyze(workflow, self.registry, options).model_dump(mode="json")
-
-    def compare(self, body: Any) -> Any:
-        request = CompareRequest.model_validate(body)
-        workflow = parse_workflow(request.workflow)
-        simulator = Simulator(workflow, self.registry)
-        a, b = simulator.execute(tuple(request.a)), simulator.execute(tuple(request.b))
-        divergence = first_divergence(a, b, workflow.comparison)
-        return {
-            "a": trace_of(a).model_dump(mode="json"),
-            "b": trace_of(b).model_dump(mode="json"),
-            "differences": [
-                d.model_dump(mode="json") for d in differences(a, b, workflow.comparison)
-            ],
-            "first_divergence": divergence.model_dump(mode="json") if divergence else None,
-        }
-
-
 def make_handler(api: Api) -> type[BaseHTTPRequestHandler]:
     assets = _load_assets()
-    routes: dict[str, Callable[[Any], Any]] = {
-        "/api/analyze": api.analyze,
-        "/api/compare": api.compare,
-    }
+    routes = {"/api/analyze": "analyze", "/api/compare": "compare"}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "OrderRift"
@@ -194,17 +129,9 @@ def make_handler(api: Api) -> type[BaseHTTPRequestHandler]:
                 self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "workflow is larger than 1 MB")
                 return
             try:
-                self._json(HTTPStatus.OK, route(json.loads(self.rfile.read(int(length)))))
-            except WorkflowError as exc:
+                self._json(HTTPStatus.OK, api.post(route, self.rfile.read(int(length))))
+            except RequestError as exc:
                 self._error(HTTPStatus.BAD_REQUEST, *exc.problems)
-            except ValidationError as exc:
-                problems = [
-                    f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
-                    for e in exc.errors(include_url=False)
-                ]
-                self._error(HTTPStatus.BAD_REQUEST, *problems)
-            except (OrderRiftError, ValueError, RecursionError) as exc:
-                self._error(HTTPStatus.BAD_REQUEST, str(exc) or "invalid JSON")
 
     return Handler
 
