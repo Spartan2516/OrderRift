@@ -241,7 +241,8 @@ export function App() {
           onSubmit={(e) => {
             e.preventDefault();
             if (session) {
-              void run(session.workflow, { limit, seed }, session);
+              const { original, added } = session;
+              void run(session.workflow, { limit, seed }, { original, added });
             }
           }}
         >

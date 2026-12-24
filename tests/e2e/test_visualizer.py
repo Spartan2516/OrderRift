@@ -113,6 +113,25 @@ def test_bounded_runs_are_labelled(page) -> None:
     expect(summary).to_contain_text("of 92,400 valid orders (bounded)")
 
 
+def test_exploring_again_with_new_limits_updates_the_results(page) -> None:
+    choose(page, "document-approve-publish")
+    summary = page.get_by_test_id("summary")
+    expect(summary).to_contain_text("3 of 3 valid orders (exhaustive)")
+    page.get_by_role("spinbutton", name="Order limit").fill("2")
+    page.get_by_role("button", name="Explore", exact=True).click()
+    expect(summary).to_contain_text("2 of 3 valid orders (bounded)")
+
+    # An applied dependency and its before/after table survive exploring again.
+    page.get_by_role("button", name="Apply in simulation").first.click()
+    table = page.get_by_test_id("before-after")
+    expect(table).to_be_visible()
+    page.get_by_role("spinbutton", name="Order limit").fill("50")
+    page.get_by_role("button", name="Explore", exact=True).click()
+    expect(page.get_by_role("button", name="Explore", exact=True)).to_be_enabled()
+    expect(table).to_be_visible()
+    expect(page.locator(".link.added")).to_have_count(1)
+
+
 def test_schedules_can_be_chosen_for_comparison(page) -> None:
     page.get_by_role("combobox", name="Schedule B").select_option("ce-a")
     expect(page.get_by_test_id("divergence")).to_contain_text("same outcome")
