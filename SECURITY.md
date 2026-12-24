@@ -17,7 +17,7 @@ project, so replies are best effort.
   tools that are already registered.
 - **`--tools FILE` runs Python code** with your permissions. This is intended. Do not use it on files
   you do not trust.
-- **The visualizer is for local use.** It listens on `127.0.0.1`, has no login, and rejects requests
+- **The visualizer's server is for local use.** It listens on `127.0.0.1`, has no login, and rejects requests
   with a foreign `Host` or `Origin`. Do not expose it through a proxy.
 - **Exploration uses CPU and memory.** The order limit bounds the number of schedules, not the time
   they take. Run workflows from untrusted sources with a low limit and an external timeout.

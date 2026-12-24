@@ -1,7 +1,7 @@
 # Architecture
 
-OrderRift is a Python engine with two front ends, a CLI and a local web interface. Both call the
-same `analyze()` function, so they cannot disagree.
+OrderRift is a Python engine with two front ends, a CLI and a web interface. Both call the same
+`analyze()` function, so they cannot disagree.
 
 ```mermaid
 flowchart TB
@@ -9,7 +9,12 @@ flowchart TB
         CLI[cli.py]
         UI[visualizer<br/>React + TypeScript]
         SRV[server.py<br/>loopback HTTP]
-        UI <-- JSON --> SRV
+        WRK[worker.ts<br/>Python in the browser]
+        API[api.py<br/>requests]
+        UI <-- local --> SRV
+        UI <-- hosted --> WRK
+        SRV --> API
+        WRK --> API
     end
     subgraph engine [Engine]
         REP[report.py<br/>analysis pipeline]
@@ -24,7 +29,7 @@ flowchart TB
     end
     MOD[models.py<br/>workflow document]
     CLI --> REP
-    SRV --> REP
+    API --> REP
     REP --> EXP
     REP --> CMP
     REP --> FIX
@@ -146,7 +151,15 @@ consistent, and the report says that you need to choose.
 
 ![The visualizer showing the invoice workflow, its race, failed assertion, suggested dependencies and two schedules side by side](images/visualizer.png)
 
-The interface contains no analysis logic. It posts workflow JSON to `/api/analyze` and
-`/api/compare` and draws the results. The server uses the Python standard library, listens on
+The interface contains no analysis logic. It sends workflow JSON to `api.py` and draws the results.
+There are two ways to reach it.
+
+**Local.** `orderrift ui` answers `/api/analyze` and `/api/compare`. The server uses the Python standard library, listens on
 `127.0.0.1`, checks the `Host` and `Origin` headers, limits request size, and only serves files that
 were in the package when it started.
+
+**Hosted.** The [public site](https://spartan2516.github.io/OrderRift/) is a set of static files with no
+server behind it. [Pyodide](https://pyodide.org), which is CPython compiled to WebAssembly, runs the
+same Python files in a web worker. The build copies Pyodide and Pydantic into the site and checks
+their hashes, so the page requests nothing from other domains. A browser test compares its reports for
+every bundled example with those of the regular engine.

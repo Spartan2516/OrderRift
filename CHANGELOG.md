@@ -2,6 +2,10 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- Hosted visualizer at <https://spartan2516.github.io/OrderRift/>, which runs the engine in the browser
+
 ## 0.1.0
 
 First release.

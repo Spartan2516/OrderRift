@@ -28,6 +28,7 @@ For the visualizer:
 npm --prefix visualizer ci
 npm --prefix visualizer test
 npm --prefix visualizer run build
+npm --prefix visualizer run build:hosted   # the public site, in visualizer/dist
 python -m pip install -e ".[e2e]"
 python -m playwright install chromium
 pytest tests/e2e
