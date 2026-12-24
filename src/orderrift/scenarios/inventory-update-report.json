@@ -1,0 +1,61 @@
+{
+  "schema_version": "1",
+  "name": "inventory-update-report",
+  "title": "Update inventory while generating a report",
+  "description": "Two stock adjustments run alongside an inventory report. The adjustments commute with each other, but the report can capture any mix of them.",
+  "initial_state": {
+    "inventory": {
+      "SKU-BOLT": { "on_hand": 100 },
+      "SKU-GEAR": { "on_hand": 25 }
+    },
+    "reports": {}
+  },
+  "actions": [
+    {
+      "id": "receive_shipment",
+      "tool": "inventory.adjust",
+      "args": { "sku": "SKU-BOLT", "delta": 40 },
+      "description": "Receive 40 bolts"
+    },
+    {
+      "id": "fulfil_order",
+      "tool": "inventory.adjust",
+      "args": { "sku": "SKU-BOLT", "delta": -15 },
+      "description": "Ship 15 bolts"
+    },
+    {
+      "id": "generate_report",
+      "tool": "inventory.report",
+      "args": { "report_id": "daily" },
+      "description": "Snapshot stock levels"
+    },
+    {
+      "id": "publish_report",
+      "tool": "effect.emit",
+      "args": {
+        "channel": "dashboard",
+        "payload": {
+          "report": "daily",
+          "total_units": { "$result": "generate_report", "path": "/total_units" }
+        }
+      },
+      "depends_on": ["generate_report"],
+      "description": "Post the total to a dashboard"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "result",
+      "action": "generate_report",
+      "path": "/lines/SKU-BOLT",
+      "value": 125,
+      "message": "The report reflects both stock movements"
+    },
+    {
+      "type": "state",
+      "path": "/inventory/SKU-BOLT/on_hand",
+      "value": 125,
+      "message": "Final stock is 125 bolts"
+    }
+  ]
+}

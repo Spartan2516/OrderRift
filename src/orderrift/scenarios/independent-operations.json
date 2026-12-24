@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "name": "independent-operations",
+  "title": "Independent operations",
+  "description": "Five actions that are safe in any order. Two of them increment the same counter: they touch the same state, but the operations commute, so OrderRift does not flag them.",
+  "initial_state": {
+    "profile": { "theme": "light", "language": "en" },
+    "metrics": { "jobs": 0 }
+  },
+  "actions": [
+    {
+      "id": "set_theme",
+      "tool": "state.set",
+      "args": { "path": "/profile/theme", "value": "dark" }
+    },
+    {
+      "id": "set_language",
+      "tool": "state.set",
+      "args": { "path": "/profile/language", "value": "fr" }
+    },
+    {
+      "id": "count_import",
+      "tool": "state.increment",
+      "args": { "path": "/metrics/jobs", "by": 2 }
+    },
+    {
+      "id": "count_export",
+      "tool": "state.increment",
+      "args": { "path": "/metrics/jobs", "by": 3 }
+    },
+    {
+      "id": "notify_ops",
+      "tool": "effect.emit",
+      "args": { "channel": "chat", "stream": "#ops", "payload": "nightly jobs finished" }
+    }
+  ],
+  "assertions": [
+    { "type": "state", "path": "/metrics/jobs", "value": 5, "message": "Both jobs are counted" },
+    {
+      "type": "state",
+      "path": "/profile",
+      "value": { "theme": "dark", "language": "fr" },
+      "message": "Both preferences are saved"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": "1",
+  "name": "access-revoke-share.fixed",
+  "title": "Revoke access while sharing a document (corrected)",
+  "description": "The corrected version of access-revoke-share: share_document now depends on revoke_access.",
+  "initial_state": {
+    "employees": {
+      "avery": { "active": true, "teams": ["finance"] },
+      "jordan": { "active": true, "teams": ["finance"] },
+      "sam": { "active": true, "teams": ["design"] }
+    },
+    "documents": {
+      "DOC-PLAN": { "title": "Acquisition plan", "shared_with": [] }
+    }
+  },
+  "actions": [
+    {
+      "id": "share_document",
+      "tool": "document.share",
+      "args": { "document_id": "DOC-PLAN", "team": "finance" },
+      "description": "Share the plan with the finance team",
+      "depends_on": ["revoke_access"]
+    },
+    {
+      "id": "revoke_access",
+      "tool": "access.revoke",
+      "args": { "employee": "jordan" },
+      "description": "Offboard jordan"
+    },
+    {
+      "id": "log_offboarding",
+      "tool": "effect.emit",
+      "args": { "channel": "audit_log", "payload": { "event": "offboarded", "employee": "jordan" } },
+      "depends_on": ["revoke_access"],
+      "description": "Write an audit entry"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "state",
+      "path": "/documents/DOC-PLAN/shared_with",
+      "value": ["avery"],
+      "message": "Only active finance members can open the plan"
+    },
+    {
+      "type": "permitted_effects",
+      "allow": [
+        { "channel": "share_notice", "where": { "to": "avery" } },
+        { "channel": "audit_log" }
+      ],
+      "message": "The departing employee receives no share notice"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "schema_version": "1",
+  "name": "release-pipeline",
+  "title": "Release pipeline with a stale changelog",
+  "description": "A larger workflow with three parallel tracks. It has more valid orders than the default limit, so the default run is bounded. The changelog can be announced before the last fix is recorded in it.",
+  "initial_state": {
+    "release": { "version": "2.3.0", "notes": "New dashboard" },
+    "checks": {},
+    "docs": {},
+    "counters": { "releases": 11 }
+  },
+  "actions": [
+    {
+      "id": "run_unit_tests",
+      "tool": "state.set",
+      "args": { "path": "/checks/unit", "value": "passed" }
+    },
+    {
+      "id": "run_lint",
+      "tool": "state.set",
+      "args": { "path": "/checks/lint", "value": "passed" }
+    },
+    {
+      "id": "build_artifact",
+      "tool": "state.set",
+      "args": { "path": "/release/artifact", "value": "app-2.3.0.tar.gz" },
+      "depends_on": ["run_unit_tests", "run_lint"]
+    },
+    {
+      "id": "upload_artifact",
+      "tool": "effect.emit",
+      "args": { "channel": "registry", "payload": "app-2.3.0.tar.gz" },
+      "depends_on": ["build_artifact"]
+    },
+    {
+      "id": "write_guide",
+      "tool": "state.set",
+      "args": { "path": "/docs/guide", "value": "updated" }
+    },
+    {
+      "id": "check_links",
+      "tool": "state.set",
+      "args": { "path": "/docs/links", "value": "valid" },
+      "depends_on": ["write_guide"]
+    },
+    {
+      "id": "deploy_docs",
+      "tool": "effect.emit",
+      "args": { "channel": "docs_site", "payload": "2.3.0" },
+      "depends_on": ["check_links"]
+    },
+    {
+      "id": "record_fix",
+      "tool": "state.set",
+      "args": { "path": "/release/notes", "value": "New dashboard; fixes login timeout" }
+    },
+    {
+      "id": "read_notes",
+      "tool": "state.get",
+      "args": { "path": "/release/notes" }
+    },
+    {
+      "id": "announce_release",
+      "tool": "effect.emit",
+      "args": {
+        "channel": "email",
+        "stream": "customers@list.example",
+        "payload": { "$result": "read_notes" }
+      },
+      "depends_on": ["read_notes"]
+    },
+    {
+      "id": "count_release",
+      "tool": "state.increment",
+      "args": { "path": "/counters/releases" }
+    }
+  ],
+  "assertions": [
+    {
+      "type": "result",
+      "action": "read_notes",
+      "op": "contains",
+      "value": "login timeout",
+      "message": "The announced notes mention the login fix"
+    },
+    {
+      "type": "effect",
+      "channel": "email",
+      "min": 1,
+      "max": 1,
+      "message": "Customers receive one announcement"
+    }
+  ]
+}

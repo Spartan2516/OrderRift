@@ -1,0 +1,58 @@
+{
+  "schema_version": "1",
+  "name": "invoice-update-send.fixed",
+  "title": "Update an invoice while sending it (corrected)",
+  "description": "The corrected version of invoice-update-send: send_invoice now depends on update_invoice.",
+  "initial_state": {
+    "invoices": {
+      "INV-1042": {
+        "customer": "billing@acme.example",
+        "amount_cents": 120000,
+        "status": "draft"
+      }
+    },
+    "metrics": { "invoices_processed": 7 }
+  },
+  "actions": [
+    {
+      "id": "update_invoice",
+      "tool": "invoice.update",
+      "args": { "invoice_id": "INV-1042", "amount_cents": 135000 },
+      "description": "Correct the amount to $1,350.00"
+    },
+    {
+      "id": "send_invoice",
+      "tool": "invoice.send",
+      "args": { "invoice_id": "INV-1042" },
+      "description": "Email the invoice to the customer",
+      "depends_on": ["update_invoice"]
+    },
+    {
+      "id": "count_invoice",
+      "tool": "state.increment",
+      "args": { "path": "/metrics/invoices_processed" },
+      "description": "Update an unrelated counter"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "effect",
+      "channel": "email",
+      "where": { "invoice_id": "INV-1042", "amount_cents": 135000 },
+      "min": 1,
+      "max": 1,
+      "message": "The customer is emailed the corrected amount exactly once"
+    },
+    {
+      "type": "permitted_effects",
+      "allow": [{ "channel": "email", "where": { "to": "billing@acme.example" } }],
+      "message": "Only the billing contact is emailed"
+    },
+    {
+      "type": "state",
+      "path": "/invoices/INV-1042/status",
+      "value": "sent",
+      "message": "The invoice ends up marked as sent"
+    }
+  ]
+}

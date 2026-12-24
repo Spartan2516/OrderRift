@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+build/
+dist/
+.coverage
+htmlcov/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+
+# Visualizer. The build output is compiled into the package by CI and never committed.
+node_modules/
+/src/orderrift/web/
+
+# Local
+.env*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1",
+  "name": "seat-booking",
+  "title": "Two agents hold the same seat",
+  "initial_state": { "seats": { "12A": null } },
+  "actions": [
+    { "id": "hold_for_ana", "tool": "seat.hold", "args": { "seat": "12A", "passenger": "ana" } },
+    { "id": "hold_for_ben", "tool": "seat.hold", "args": { "seat": "12A", "passenger": "ben" } }
+  ],
+  "assertions": [
+    {
+      "type": "effect",
+      "channel": "sms",
+      "min": 1,
+      "max": 1,
+      "message": "Exactly one passenger is told the seat is theirs"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "schema_version": "1",
+  "name": "document-approve-publish",
+  "title": "Approve a document while publishing it",
+  "description": "Publishing requires approval. If the publish call runs first it is rejected, and the announcement that depends on it is skipped.",
+  "initial_state": {
+    "documents": {
+      "DOC-7": { "title": "Q3 security overview", "published": false }
+    }
+  },
+  "actions": [
+    {
+      "id": "approve_document",
+      "tool": "document.approve",
+      "args": { "document_id": "DOC-7", "reviewer": "reviewer-1" },
+      "description": "Record the reviewer's approval"
+    },
+    {
+      "id": "publish_document",
+      "tool": "document.publish",
+      "args": { "document_id": "DOC-7" },
+      "description": "Publish to the website"
+    },
+    {
+      "id": "announce",
+      "tool": "effect.emit",
+      "args": { "channel": "chat", "stream": "#announcements", "payload": "DOC-7 is live" },
+      "depends_on": ["publish_document"],
+      "description": "Announce the publication"
+    }
+  ],
+  "assertions": [
+    {
+      "type": "status",
+      "action": "publish_document",
+      "equals": "ok",
+      "message": "Publishing succeeds"
+    },
+    {
+      "type": "state",
+      "path": "/documents/DOC-7/published",
+      "value": true,
+      "message": "The document ends up published"
+    },
+    {
+      "type": "effect",
+      "channel": "chat",
+      "min": 1,
+      "max": 1,
+      "message": "The publication is announced once"
+    }
+  ]
+}
